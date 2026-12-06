@@ -1,0 +1,30 @@
+
+
+spring:
+  application:
+    name: payment-agent
+  ai:
+    model:
+      embedding: gpt-4o
+    vectorstore:
+      chroma:
+        client:
+          host: http://localhost
+          port: 8000
+        initialize-schema: true
+        collection-name: payment-documents
+    openai:
+      api-key: ${OPENAI_API_KEY}
+      chat:
+        model: gpt-4o
+      embedding:
+        model: ${app.embedding.openai.model-name:text-embedding-3-small}
+
+
+app:
+  stripe:
+    api-key: ${STRIPE_API_KEY:}
+server:
+  port: 8086
+  servlet:
+    context-path: /payment-agent/a2a/
