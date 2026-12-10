@@ -93,7 +93,7 @@ Other settings live in `src/main/resources/application.yaml` (Chroma collection 
 export OPENAI_API_KEY=your_openai_key
 export STRIPE_API_KEY=sk_test_your_key
 
-docker run -d -p 8000:8000 chromadb/chroma
+docker run -d -p 127.0.0.1:8000:8000 chromadb/chroma
 
 ./mvnw spring-boot:run
 ```
