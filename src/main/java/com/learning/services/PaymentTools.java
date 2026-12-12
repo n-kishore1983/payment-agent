@@ -3,6 +3,8 @@ package com.learning.services;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import com.learning.domain.PaymentResponse;
 import org.slf4j.Logger;
@@ -16,6 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -33,15 +36,30 @@ public class PaymentTools {
     private final RestClient restClient;
     private final VectorStore vectorStore;
 
+    @Autowired
     public PaymentTools(
             @Value("${app.stripe.base-url:https://api.stripe.com}") String baseUrl,
             @Value("${app.stripe.api-key:}") String apiKey,
             VectorStore vectorStore) {
-        this.vectorStore = vectorStore;
-        this.restClient = RestClient.builder()
+        this(RestClient.builder()
                 .baseUrl(baseUrl)
                 .defaultHeaders(h -> h.setBasicAuth(apiKey, ""))
-                .build();
+                .build(), vectorStore);
+    }
+
+    PaymentTools(RestClient restClient, VectorStore vectorStore) {
+        this.restClient = restClient;
+        this.vectorStore = vectorStore;
+    }
+
+    private <T> T timed(String toolName, Supplier<T> toolCall) {
+        long startNanos = System.nanoTime();
+        try {
+            return toolCall.get();
+        } finally {
+            log.info("Tool '{}' elapsed time: {} ms", toolName,
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
+        }
     }
 
     @Tool(description = "Create and confirm a payment intent for a payment. Returns the Stripe JSON response.")
@@ -51,7 +69,11 @@ public class PaymentTools {
             @ToolParam(description = "Stripe payment method id, e.g. pm_card_visa") String paymentMethod,
             @ToolParam(description = "Optional metadata key/value pairs, e.g. flight_booking_id, pax_count, route", required = false)
             Map<String, String> metadata) {
+        return timed("createPayment", () -> doCreatePayment(amount, currency, paymentMethod, metadata));
+    }
 
+    private String doCreatePayment(long amount, String currency, String paymentMethod,
+                                   Map<String, String> metadata) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("amount", String.valueOf(amount));
         form.add("currency", currency);
@@ -82,6 +104,10 @@ public class PaymentTools {
     @Tool(description = "Look up a previously created payment by its payment intent id (pi_...) and describe what the payment is for.")
     public PaymentResponse getPaymentDetails(
             @ToolParam(description = "Stripe payment intent id, e.g. pi_3UOOmsD1tHVvFxVf0Gj1kp7E") String paymentId) {
+        return timed("getPaymentDetails", () -> doGetPaymentDetails(paymentId));
+    }
+
+    private PaymentResponse doGetPaymentDetails(String paymentId) {
         List<Document> docs = vectorStore.similaritySearch(SearchRequest.builder()
                 .query(paymentId)
                 .topK(1)
