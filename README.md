@@ -1,8 +1,10 @@
 # Payment Agent
 
 A Spring Boot AI agent that processes payments through [Stripe](https://stripe.com/docs/api/payment_intents) and
-exposes the capability to other agents over the [Agent2Agent (A2A) protocol](https://a2a-protocol.org/). Requests are
-handled by a Spring AI `ChatClient` backed by OpenAI `gpt-4o`, which calls payment tools. Each successful payment is
+exposes the capability to other agents over the [Agent2Agent (A2A) protocol](https://a2a-protocol.org/) and to MCP
+clients over the [Model Context Protocol](https://modelcontextprotocol.io/) (Streamable HTTP). Requests are
+handled by a Spring AI `ChatClient` backed by OpenAI `gpt-4o`, which calls payment tools; the same tools are also
+exposed directly over MCP. Each successful payment is
 also embedded and stored in a [Chroma](https://www.trychroma.com/) vector store so it can be looked up and described later.
 
 It is one of the remote agents orchestrated by [a2a-client](https://github.com/n-kishore1983/a2a-client), alongside
@@ -15,15 +17,15 @@ flowchart LR
     Host[A2A client / host agent] -->|A2A JSON-RPC| Executor[DefaultAgentExecutor]
     Executor --> Chat[Spring AI ChatClient]
     Chat <-->|prompt and tool calls| OpenAI[OpenAI gpt-4o]
-    Chat -->|createPayment / getPaymentDetails| Tools[PaymentTools]
-    Tools -->|POST /v1/payment_intents| Stripe[Stripe API]
-    Tools <-->|store and search payments| Chroma[(Chroma vector store)]
+    Chat -->|payment tools| Tools[PaymentTools]
+    Tools -->|create payment intents| Stripe[Stripe API]
+    Tools <-->|store and search payments by metadata| Chroma[(Chroma vector store)]
 ```
 
 1. A host agent discovers this agent through its agent card at `/.well-known/agent-card.json`.
 2. The host sends a text message over A2A JSON-RPC, e.g. a charge with booking metadata.
 3. The model calls `createPayment`, which creates and confirms a Stripe payment intent.
-4. The Stripe response (id, amount, currency, status and metadata) is stored as a document in Chroma.
+4. The Stripe response (id, creation time, amount, currency, status and metadata) is stored as a document in Chroma.
 5. Later questions about a `pi_...` id use `getPaymentDetails`, which finds the stored payment with a metadata
    filter and returns its booking id, route, passenger count, amount and currency.
 
@@ -61,6 +63,32 @@ Returns the raw Stripe JSON response, or the Stripe error message.
 | `paymentId` | Yes | Stripe payment intent id, e.g. `pi_...` |
 
 Returns a `PaymentResponse` with booking id, route, passenger count, amount and currency.
+
+### `searchPayments`
+
+Searches payment documents in the configured Chroma collection using metadata filters, not vector similarity
+or the Stripe API. All supplied criteria are combined with AND; at least one is required. Matches are exact and
+case-sensitive.
+
+| Parameter | Required | Description |
+|---|---|---|
+| `startDate` | No | Inclusive UTC creation date, `YYYY-MM-DD` |
+| `endDate` | No | Inclusive UTC creation date, `YYYY-MM-DD` |
+| `metadata` | No | Key/value pairs to match, e.g. `{"flight_booking_id":"BK1"}` |
+| `currency` | No | Currency code, e.g. `gbp` |
+| `status` | No | PaymentIntent status, e.g. `succeeded` |
+| `limit` | No | Results per page, 1–100; defaults to 10 |
+| `page` | No | `nextPage` offset from a previous response using the same criteria and limit |
+
+Returns `payments` containing id, creation time (Unix seconds), amount (smallest currency unit), currency,
+status and metadata, plus `hasMore` and `nextPage` for pagination. Only payments successfully stored in Chroma
+are searchable, and the details reflect the stored payment creation response, not subsequent Stripe updates.
+Previously stored documents do not have a creation timestamp and cannot match a date filter; without one,
+their `created` value is null. Existing documents with custom metadata that used a reserved payment field
+(`payment_intent_id`, `created`, `amount`, `currency` or `status`) may have overwritten that field and cannot
+be reliably searched by that custom key. The same applies to old custom keys beginning with `stripe_metadata:`,
+which is now reserved for internal storage. New payments store these custom keys separately. Pagination uses
+offsets, so additions or deletions between requests can cause omissions or duplicates.
 
 ## Tech stack
 
@@ -106,6 +134,20 @@ Check the agent card:
 curl http://localhost:8086/payment-agent/a2a/.well-known/agent-card.json
 ```
 
+## MCP server
+
+The same payment tools are exposed over MCP using the Streamable HTTP transport:
+
+| Field | Value |
+|---|---|
+| Endpoint | `http://localhost:8086/payment-agent/a2a/mcp` |
+| Server name | `payment-agent` |
+| Tools | `createPayment`, `getPaymentDetails`, `searchPayments` |
+
+Point any MCP client that supports Streamable HTTP at the endpoint above (the MCP endpoint shares the app's
+servlet context path `/payment-agent/a2a/`). To use the legacy SSE transport instead, set
+`spring.ai.mcp.server.protocol: sse`, which serves `/sse` and `/mcp/message` under the same context path.
+
 ## Project structure
 
 ```text
@@ -117,5 +159,5 @@ src/main/java/com/learning/
 ├── domain/
 │   └── PaymentResponse.java       # payment lookup result
 └── services/
-    └── PaymentTools.java          # createPayment and getPaymentDetails tools
+    └── PaymentTools.java          # payment creation, lookup and search tools
 ```

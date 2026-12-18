@@ -13,6 +13,15 @@ spring:
           port: 8000
         initialize-schema: true
         collection-name: payment-documents
+    mcp:
+      server:
+        protocol: streamable
+        name: payment-agent
+        version: 0.0.1
+        enabled: true
+        type: sync
+        streamable-http:
+          mcp-endpoint: /mcp
     openai:
       api-key: ${OPENAI_API_KEY}
       chat:
