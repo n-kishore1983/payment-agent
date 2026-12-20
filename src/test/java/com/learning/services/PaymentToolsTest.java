@@ -234,7 +234,7 @@ class PaymentToolsTest {
 
         assertThat(result.payments()).isEmpty();
         assertThat(result.hasMore()).isFalse();
-        assertThat(result.nextPage()).isNull();
+        assertThat(result.nextPage()).isEmpty();
         ArgumentCaptor<GetEmbeddingsRequest> request = ArgumentCaptor.forClass(GetEmbeddingsRequest.class);
         verify(chromaApi).getEmbeddings(any(), any(), eq("collection-id"), request.capture());
         assertThat(request.getValue().where()).isEqualTo(Map.of("a\"b", Map.of("$eq", "x\\y\" AND status:evil")));
@@ -321,7 +321,7 @@ class PaymentToolsTest {
         var result = paymentTools.searchPayments(null, null, Map.of("route", "LAX-JFK"),
                 null, null, null, null);
         assertThat(result.payments()).containsExactly(new PaymentTools.PaymentSearchDetails(
-                "pi_old", null, 100L, "usd", null, Map.of("route", "LAX-JFK")));
+                "pi_old", 0L, 100L, "usd", null, Map.of("route", "LAX-JFK")));
     }
 
     @Test

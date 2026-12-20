@@ -240,7 +240,7 @@ public class PaymentTools {
                     storedLong(stored, "amount"), stored.get("currency"), stored.get("status"), paymentMetadata));
         }
         boolean hasMore = response.ids().size() > pageSize;
-        return new PaymentSearchResult(payments, hasMore, hasMore ? String.valueOf(offset + pageSize) : null);
+        return new PaymentSearchResult(payments, hasMore, hasMore ? String.valueOf(offset + pageSize) : "");
     }
 
     private LocalDate parseSearchDate(String value, String name) {
@@ -282,7 +282,7 @@ public class PaymentTools {
     private Long storedLong(Map<String, String> stored, String key) {
         String value = stored.get(key);
         if (value == null) {
-            return null;
+            return 0L;
         }
         try {
             return Long.valueOf(value);

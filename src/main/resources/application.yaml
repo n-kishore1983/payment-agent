@@ -33,6 +33,10 @@ spring:
 app:
   stripe:
     api-key: ${STRIPE_API_KEY:}
+  security:
+    oauth2:
+      enabled: ${MCP_OAUTH2_ENABLED:true}
+      required-scope: ${MCP_OAUTH2_REQUIRED_SCOPE:mcp.read}
 server:
   port: 8086
   servlet:
