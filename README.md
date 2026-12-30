@@ -148,6 +148,19 @@ Point any MCP client that supports Streamable HTTP at the endpoint above (the MC
 servlet context path `/payment-agent/a2a/`). To use the legacy SSE transport instead, set
 `spring.ai.mcp.server.protocol: sse`, which serves `/sse` and `/mcp/message` under the same context path.
 
+## Tests
+
+```bash
+./mvnw verify
+```
+
+Live LLM response evaluation tests (`PaymentLlmEvaluatorTest`, using Spring AI `RelevancyEvaluator` and
+`FactCheckingEvaluator`) are skipped unless `OPENAI_API_KEY` is set:
+
+```bash
+OPENAI_API_KEY=your_openai_key ./mvnw test -Dtest=PaymentLlmEvaluatorTest
+```
+
 ## Project structure
 
 ```text
