@@ -5,6 +5,7 @@ spring:
     name: payment-agent
   ai:
     model:
+      chat: openai
       embedding: gpt-4o
     vectorstore:
       chroma:

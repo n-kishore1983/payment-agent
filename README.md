@@ -155,10 +155,14 @@ servlet context path `/payment-agent/a2a/`). To use the legacy SSE transport ins
 ```
 
 Live LLM response evaluation tests (`PaymentLlmEvaluatorTest`, using Spring AI `RelevancyEvaluator` and
-`FactCheckingEvaluator`) are skipped unless `OPENAI_API_KEY` is set:
+`FactCheckingEvaluator`) run against a local Ollama model managed by Testcontainers (`OllamaContainer`), so they do not
+consume OpenAI tokens. They require Docker and are skipped automatically when Docker is unavailable:
 
 ```bash
-OPENAI_API_KEY=your_openai_key ./mvnw test -Dtest=PaymentLlmEvaluatorTest
+./mvnw test -Dtest=PaymentLlmEvaluatorTest
+
+# Optional: override the Ollama model (default: llama3.2)
+OLLAMA_MODEL=qwen2.5:7b ./mvnw test -Dtest=PaymentLlmEvaluatorTest
 ```
 
 ## Project structure

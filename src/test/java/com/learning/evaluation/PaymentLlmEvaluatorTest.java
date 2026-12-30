@@ -3,7 +3,6 @@ package com.learning.evaluation;
 import com.learning.domain.PaymentResponse;
 import com.learning.services.PaymentTools;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.evaluation.FactCheckingEvaluator;
 import org.springframework.ai.chat.evaluation.RelevancyEvaluator;
@@ -14,7 +13,11 @@ import org.springframework.ai.evaluation.EvaluationResponse;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.ollama.OllamaContainer;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
@@ -25,16 +28,29 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Live LLM evaluation tests using Spring AI evaluators against the configured OpenAI model.
- * Enabled automatically when {@code OPENAI_API_KEY} is set in the environment.
+ * Live LLM evaluation tests using Spring AI evaluators against a local Ollama model managed by Testcontainers.
+ * Runs automatically when Docker is available (no OpenAI tokens consumed) and skips cleanly otherwise.
  */
-@SpringBootTest(properties = "app.security.oauth2.enabled=false")
-@EnabledIfEnvironmentVariable(named = "OPENAI_API_KEY", matches = ".+")
+@SpringBootTest(properties = {
+        "app.security.oauth2.enabled=false",
+        "spring.ai.model.chat=ollama",
+        "spring.ai.ollama.chat.model=${OLLAMA_MODEL:llama3.2}",
+        "spring.ai.ollama.chat.temperature=0.0",
+        "spring.ai.ollama.init.pull-model-strategy=when_missing",
+        "spring.ai.ollama.init.timeout=10m",
+        "spring.ai.openai.api-key=test-key"
+})
+@Testcontainers(disabledWithoutDocker = true)
 class PaymentLlmEvaluatorTest {
 
+    private static final String OLLAMA_IMAGE = System.getProperty("ollama.image", "ollama/ollama:0.6.2");
     private static final String PAYMENT_ID = "pi_3UOOmsD1tHVvFxVf0Gj1kp7E";
     private static final String USER_QUERY =
             "Look up payment details for payment intent " + PAYMENT_ID;
+
+    @Container
+    @ServiceConnection
+    static final OllamaContainer OLLAMA = new OllamaContainer(OLLAMA_IMAGE);
 
     private static final PaymentResponse FIXTURE_RESPONSE = PaymentResponse.builder()
             .paymentIId(PAYMENT_ID)
